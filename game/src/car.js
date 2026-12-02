@@ -23,6 +23,8 @@ export function createCar(opts) {
     padCooldown: 0,
     shake: 0,
     skill: opts.skill ?? 1,
+    variant: opts.variant ?? 0,
+    number: opts.number ?? 0,
     latBias: opts.latBias ?? 0,
     wobblePhase: opts.wobblePhase ?? 0,
   };
@@ -148,22 +150,32 @@ export function stepCar(car, input, dt, raceTime, events) {
   return car;
 }
 
-/** Gentle car-to-car separation so rivals cannot overlap into one blob. */
+/**
+ * Car-to-car contact: overlapping cars are pushed apart and only the closing
+ * part of their relative velocity is cancelled (a soft equal-mass bump).
+ * Tangential speed survives, so two cars running side by side keep racing
+ * instead of grinding each other down to a crawl.
+ */
 export function separateCars(cars) {
   for (let i = 0; i < cars.length; i++) {
     for (let j = i + 1; j < cars.length; j++) {
       const a = cars[i], b = cars[j];
       const dx = b.x - a.x, dy = b.y - a.y;
       const d2 = dx * dx + dy * dy;
-      const min = 34;
+      const min = 40;
       if (d2 > 0.01 && d2 < min * min) {
         const d = Math.sqrt(d2);
         const push = (min - d) / 2;
         const ux = dx / d, uy = dy / d;
         a.x -= ux * push; a.y -= uy * push;
         b.x += ux * push; b.y += uy * push;
-        const damp = 0.94;
-        a.vx *= damp; a.vy *= damp; b.vx *= damp; b.vy *= damp;
+        // Cancel the closing velocity along the contact normal, keep the rest.
+        const rvn = (b.vx - a.vx) * ux + (b.vy - a.vy) * uy;
+        if (rvn < 0) {
+          const jimp = rvn / 2;
+          a.vx += ux * jimp; a.vy += uy * jimp;
+          b.vx -= ux * jimp; b.vy -= uy * jimp;
+        }
       }
     }
   }

@@ -4,7 +4,7 @@
 // follows the player with lookahead; the minimap always shows the whole circuit
 // so the track is recognisable at a glance.
 
-import { PALETTE, FONT, VIEW, LAPS, WORLD } from './config.js';
+import { PALETTE, FONT, VIEW, LAPS, WORLD, CAR } from './config.js';
 import { TRACK, TRACK_HALF_WIDTH, BOOST_PADS, startLine } from './track.js';
 import { speedOf } from './car.js';
 
@@ -117,49 +117,99 @@ function drawTrack(ctx) {
   ctx.restore();
 }
 
+// One silhouette per driver, so the pack reads at a glance: spoiler shape,
+// stripe layout, rear tyre width and the roof number all differ. Index 0 is
+// the player — the tallest wing, twin stripes and the widest rear tyres.
+const CAR_VARIANTS = [
+  { spoiler: 'gt', stripe: 'twin', rearTyre: 1.3, scoop: true },
+  { spoiler: 'twin', stripe: 'center', rearTyre: 1.1, scoop: false },
+  { spoiler: 'duck', stripe: 'offset', rearTyre: 1.0, scoop: false },
+  { spoiler: 'fin', stripe: 'chevron', rearTyre: 1.05, scoop: false },
+  { spoiler: 'low', stripe: 'twinThin', rearTyre: 0.95, scoop: false },
+  { spoiler: 'wide', stripe: 'centerWide', rearTyre: 1.15, scoop: true },
+];
+
 function drawCar(ctx, car, time) {
+  const v = CAR_VARIANTS[car.variant ?? 0] ?? CAR_VARIANTS[0];
   ctx.save();
   ctx.translate(car.x, car.y);
+  ctx.rotate(car.angle);
+  ctx.scale(CAR.length / 44, CAR.width / 22);
   // Headlight glow on the asphalt ahead (night race).
   const grad = ctx.createRadialGradient(30, 0, 4, 66, 0, 92);
   grad.addColorStop(0, 'rgba(255,240,190,0.20)');
   grad.addColorStop(1, 'rgba(255,240,190,0)');
   ctx.fillStyle = grad;
   ctx.beginPath(); ctx.ellipse(58, 0, 92, 44, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.rotate(car.angle);
   // Shadow.
   ctx.fillStyle = 'rgba(0,0,0,0.45)';
   rr(ctx, -20, -8, 46, 24, 8); ctx.fill();
-  // Wheels (front pair turns with steering).
+  // Wheels (front pair turns with steering; rear width is per-variant).
   ctx.fillStyle = '#0b0d14';
   for (const [wx, wy, front] of [[13, -13, 1], [13, 9, 1], [-17, -13, 0], [-17, 9, 0]]) {
+    const w = front ? 6 : 6 * v.rearTyre;
     ctx.save(); ctx.translate(wx, wy + 2); if (front) ctx.rotate(car.steerVis);
-    rr(ctx, -5, -3, 10, 6, 2); ctx.fill(); ctx.restore();
+    rr(ctx, -5, -w / 2, 10, w, 2); ctx.fill(); ctx.restore();
   }
   // Body.
   ctx.fillStyle = car.color;
   rr(ctx, -22, -11, 44, 22, 7); ctx.fill();
   ctx.fillStyle = 'rgba(255,255,255,0.22)';
   rr(ctx, -22, -11, 44, 8, 7); ctx.fill();
-  // Nose + racing stripe.
+  // Racing stripes, laid out per variant.
+  ctx.fillStyle = 'rgba(255,255,255,0.9)';
+  if (v.stripe === 'twin') { ctx.fillRect(-20, -6, 36, 3.4); ctx.fillRect(-20, 2.6, 36, 3.4); }
+  else if (v.stripe === 'twinThin') { ctx.fillRect(-20, -4.5, 34, 2); ctx.fillRect(-20, 2.5, 34, 2); }
+  else if (v.stripe === 'offset') ctx.fillRect(-20, -7, 34, 4);
+  else if (v.stripe === 'centerWide') ctx.fillRect(-20, -4, 34, 8);
+  else if (v.stripe === 'chevron') {
+    ctx.beginPath();
+    ctx.moveTo(14, -7); ctx.lineTo(4, 0); ctx.lineTo(14, 7); ctx.lineTo(10, 7); ctx.lineTo(1, 0); ctx.lineTo(10, -7);
+    ctx.closePath(); ctx.fill();
+    ctx.fillRect(-20, -1.6, 18, 3.2);
+  } else ctx.fillRect(-20, -2.5, 34, 5);
+  // Nose.
   ctx.fillStyle = 'rgba(10,12,22,0.85)';
   ctx.beginPath(); ctx.moveTo(22, -6); ctx.lineTo(15, 0); ctx.lineTo(22, 6); ctx.closePath(); ctx.fill();
-  ctx.fillStyle = 'rgba(255,255,255,0.9)';
-  ctx.fillRect(-20, -2.5, 34, 5);
-  // Cabin + spoiler.
+  // Cabin, roof scoop and the roof number.
   ctx.fillStyle = '#101527';
   rr(ctx, -9, -8, 17, 16, 5); ctx.fill();
   ctx.fillStyle = 'rgba(140,220,255,0.55)';
   rr(ctx, 2, -7, 5, 14, 2); ctx.fill();
+  if (v.scoop) { ctx.fillStyle = '#101527'; rr(ctx, -4, -3, 7, 6, 2); ctx.fill(); }
+  if (car.number) {
+    ctx.fillStyle = '#f4f6fb';
+    ctx.font = `800 9px ${FONT}`;
+    ctx.textAlign = 'center';
+    ctx.fillText(String(car.number), -3, 3.2);
+  }
+  // Spoiler, shaped per variant.
   ctx.fillStyle = '#101527';
-  rr(ctx, -24, -13, 6, 26, 2); ctx.fill();
+  if (v.spoiler === 'gt') {
+    ctx.fillRect(-25, -9, 3, 3); ctx.fillRect(-25, 6, 3, 3);
+    rr(ctx, -28, -15, 5, 30, 2); ctx.fill();
+    ctx.fillStyle = PALETTE.neonCyan; ctx.fillRect(-28, -15, 5, 3); ctx.fillRect(-28, 12, 5, 3);
+  } else if (v.spoiler === 'twin') {
+    rr(ctx, -25, -13, 4, 10, 2); ctx.fill(); rr(ctx, -25, 3, 4, 10, 2); ctx.fill();
+  } else if (v.spoiler === 'duck') {
+    ctx.beginPath(); ctx.moveTo(-22, -11); ctx.lineTo(-27, -8); ctx.lineTo(-27, 8); ctx.lineTo(-22, 11); ctx.closePath(); ctx.fill();
+  } else if (v.spoiler === 'fin') {
+    rr(ctx, -25, -11, 4, 22, 2); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(-14, 0); ctx.lineTo(-24, -2.4); ctx.lineTo(-24, 2.4); ctx.closePath(); ctx.fill();
+  } else if (v.spoiler === 'wide') {
+    rr(ctx, -26, -16, 6, 32, 2); ctx.fill();
+    ctx.fillStyle = car.color; ctx.fillRect(-26, -2, 6, 4);
+  } else {
+    rr(ctx, -24, -11, 3, 22, 2); ctx.fill();
+  }
   // Boost flames.
   if (car.boosting) {
+    const fx0 = v.spoiler === 'gt' ? -29 : -25;
     const flick = 10 + Math.sin(time * 40 + car.x) * 5;
     ctx.fillStyle = PALETTE.neonCyan;
-    ctx.beginPath(); ctx.moveTo(-24, -6); ctx.lineTo(-24 - flick - 16, 0); ctx.lineTo(-24, 6); ctx.closePath(); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(fx0, -6); ctx.lineTo(fx0 - flick - 16, 0); ctx.lineTo(fx0, 6); ctx.closePath(); ctx.fill();
     ctx.fillStyle = '#dffaff';
-    ctx.beginPath(); ctx.moveTo(-24, -3); ctx.lineTo(-24 - flick, 0); ctx.lineTo(-24, 3); ctx.closePath(); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(fx0, -3); ctx.lineTo(fx0 - flick, 0); ctx.lineTo(fx0, 3); ctx.closePath(); ctx.fill();
   }
   ctx.restore();
   // Player marker.
@@ -263,15 +313,21 @@ function drawHUD(ctx, state) {
   ctx.textAlign = 'left'; ctx.fillStyle = 'rgba(147,160,196,0.9)'; ctx.font = `600 12px ${FONT}`;
   ctx.fillText('WASD drive · SPACE drift · SHIFT boost · P pause · R restart', 16, VIEW.height - 14);
   drawMinimap(ctx, state);
-  // Countdown.
+  // Countdown: a panel under the clock, clear of the grid cars at centre.
   if (state.screen === SCREEN_COUNT) {
-    ctx.textAlign = 'center';
     const n = Math.ceil(state.countT);
+    const cx = VIEW.width / 2;
+    ctx.fillStyle = 'rgba(5,8,20,0.78)';
+    rr(ctx, cx - 238, 92, 476, 148, 16); ctx.fill();
+    ctx.strokeStyle = 'rgba(120,140,220,0.45)'; ctx.lineWidth = 1; ctx.stroke();
+    ctx.textAlign = 'center';
+    ctx.fillStyle = PALETTE.muted; ctx.font = `700 13px ${FONT}`;
+    ctx.fillText(n <= 0 ? 'GO GO GO' : 'GET READY', cx, 118);
     ctx.fillStyle = n <= 0 ? PALETTE.neonCyan : PALETTE.text;
-    ctx.font = `900 120px ${FONT}`;
-    ctx.fillText(n <= 0 ? 'GO!' : String(n), VIEW.width / 2, VIEW.height / 2 - 40);
-    ctx.font = `700 18px ${FONT}`; ctx.fillStyle = PALETTE.muted;
-    ctx.fillText('3 laps · drift corners to charge BOOST · hit the cyan pads', VIEW.width / 2, VIEW.height / 2 + 4);
+    ctx.font = `900 84px ${FONT}`;
+    ctx.fillText(n <= 0 ? 'GO!' : String(n), cx, 196);
+    ctx.font = `700 15px ${FONT}`; ctx.fillStyle = PALETTE.muted;
+    ctx.fillText('3 laps · drift corners to charge BOOST · hit the cyan pads', cx, 226);
   }
 }
 
@@ -346,6 +402,8 @@ function drawFinish(ctx, state) {
   rr(ctx, b.x, b.y, b.w, b.h, 14); ctx.fill();
   ctx.fillStyle = '#04222b'; ctx.textAlign = 'center'; ctx.font = `900 24px ${FONT}`;
   ctx.fillText('RACE AGAIN (R)', b.x + b.w / 2, b.y + 37);
+  ctx.fillStyle = PALETTE.muted; ctx.font = `600 13px ${FONT}`;
+  ctx.fillText(`Seed ${state.seed} · every restart rolls a new grid`, b.x + b.w / 2, b.y + b.h + 24);
 }
 
 export function createRenderer(canvas) {

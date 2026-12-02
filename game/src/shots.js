@@ -13,7 +13,7 @@ import { SCREEN_TITLE, SCREEN_RACE, SCREEN_FINISH, SCREEN_COUNT } from './render
 function drive(state, seconds, stopWhen) {
   const steps = Math.floor(seconds / STEP);
   for (let i = 0; i < steps; i++) {
-    stepRace(state, STEP, autopilotInput(state.player, state.raceTime));
+    stepRace(state, STEP, autopilotInput(state.player, state.raceTime, state.cars));
     if (stopWhen && stopWhen(state)) break;
   }
 }
@@ -32,7 +32,7 @@ export function stageShot(name, state) {
     for (const car of scan.cars) car.lapStart = 0;
     let bestStep = -1, bestScore = -1;
     for (let i = 0; i < 60 * 45 && !scan.player.finished; i++) {
-      stepRace(scan, STEP, autopilotInput(scan.player, scan.raceTime));
+      stepRace(scan, STEP, autopilotInput(scan.player, scan.raceTime, scan.cars));
       if (i < 60 * 8) continue;
       const p = scan.player;
       const speed = Math.hypot(p.vx, p.vy);
@@ -52,7 +52,7 @@ export function stageShot(name, state) {
     state.screen = SCREEN_RACE;
     state.raceTime = 0;
     for (const car of state.cars) car.lapStart = 0;
-    for (let i = 0; i <= bestStep; i++) stepRace(state, STEP, autopilotInput(state.player, state.raceTime));
+    for (let i = 0; i <= bestStep; i++) stepRace(state, STEP, autopilotInput(state.player, state.raceTime, state.cars));
     state.flash = '';
     state.flashT = 0;
     return state;

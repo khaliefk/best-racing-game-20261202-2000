@@ -7,8 +7,8 @@ export const LAPS = 3;
 export const RIVALS = 5;
 
 export const CAR = {
-  length: 44,
-  width: 22,
+  length: 50,
+  width: 25,
   accel: 330,        // px/s^2
   brake: 520,
   reverseMax: 120,

@@ -25,8 +25,11 @@ export function createRace(seed) {
   const rng = createRandom(seed);
   const cars = [];
   // Player starts P3: two rivals ahead to chase, three behind to defend from.
+  // Skills sit in a tight band (0.915-0.985): the order still shuffles on
+  // mistakes and boost, but raw pace alone never strings the field out.
   const order = ['Vex', 'Mira', 'YOU', 'Kaito', 'Sable', 'Rook'];
-  const skills = { Vex: 0.985, Mira: 0.965, Kaito: 0.945, Sable: 0.925, Rook: 0.9 };
+  const skills = { Vex: 0.985, Mira: 0.968, Kaito: 0.95, Sable: 0.932, Rook: 0.915 };
+  const numbers = { Vex: 13, Mira: 4, Kaito: 27, Sable: 8, Rook: 51 };
   order.forEach((name, i) => {
     const slot = gridSlot(i);
     const isPlayer = name === 'YOU';
@@ -37,7 +40,9 @@ export function createRace(seed) {
       x: slot.x, y: slot.y, angle: slot.angle, s: slot.s, index: slot.index,
       back: TRACK.total - slot.s,
       skill: isPlayer ? 1 : skills[name],
-      latBias: isPlayer ? 0 : randRange(rng, -30, 30),
+      variant: isPlayer ? 0 : RIVAL_NAMES.indexOf(name) + 1,
+      number: isPlayer ? 7 : numbers[name],
+      latBias: isPlayer ? 0 : randRange(rng, -18, 18),
       wobblePhase: randRange(rng, 0, Math.PI * 2),
     }));
   });
@@ -121,7 +126,7 @@ export function stepRace(state, dt, playerInput) {
 
   state.raceTime += dt;
   for (const car of state.cars) {
-    const input = car.isPlayer ? playerInput : aiInput(car, state.player, state.raceTime, randRange(state.rng, -4, 4));
+    const input = car.isPlayer ? playerInput : aiInput(car, state.player, state.raceTime, randRange(state.rng, -4, 4), state.cars);
     stepCar(car, input, dt, state.raceTime, events);
     spawnParticles(state, car, dt);
     if (!car.finished && car.progress >= LAPS * TRACK.total) {
@@ -166,10 +171,10 @@ export function updateCamera(state, dt, titleView) {
     tx = start.x + 160; ty = start.y - 190; tz = 0.55;
   } else if (titleView) {
     // Countdown: settle onto the player's car on the grid.
-    tx = p.x; ty = p.y; tz = 1.0;
+    tx = p.x; ty = p.y; tz = 1.12;
   } else {
     tx = p.x + p.vx * 0.32; ty = p.y + p.vy * 0.32;
-    tz = p.boosting ? 1.03 : 1.13;
+    tz = p.boosting ? 1.14 : 1.25;
   }
   const k = Math.min(1, dt * 3.2);
   state.camera.x += (tx - state.camera.x) * k;
@@ -222,8 +227,15 @@ function boot() {
   });
 
   function announce(msg) { status.textContent = msg; }
+  // Every manual restart rolls a fresh seed, so rival jitter and grid
+  // behaviour differ race to race. The first start uses the base seed
+  // (?seed=N still pins it); ?shot= scenes never reach this path and stay
+  // deterministic from the URL seed.
+  let raceCount = 0;
   function startRace() {
-    const fresh = createRace(seed);
+    const raceSeed = (seed + raceCount) >>> 0;
+    raceCount += 1;
+    const fresh = createRace(raceSeed);
     Object.assign(state, fresh);
     state.bestTotal = readBest();
     state.screen = SCREEN_COUNT;
